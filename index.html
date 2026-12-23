@@ -25,14 +25,15 @@ canvas:fullscreen{object-fit:contain;background:#000;border-radius:0;width:100%;
 <main>
 <h1>Gara di macchinine RC</h1>
 <div class="bar"><input id="nome" maxlength="12" placeholder="Il tuo nome"><button id="via">Nuova gara</button><button id="pieno">Schermo intero</button><span id="stato">Collegamento in corso…</span></div>
-<canvas id="c" width="450" height="280" style="image-rendering:pixelated"></canvas>
+<canvas id="c" width="900" height="560"></canvas>
 <div class="bar" style="margin-top:8px"><input id="link" readonly placeholder="Link della stanza" style="flex:1"><button id="copia">Copia link</button></div>
 <p>Guida con le frecce o con W A S D. Se strisci contro i muri rallenti. Premi F per lo schermo intero, Esc per uscire.</p>
 <ol id="classifica"></ol>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),tinta=Math.floor(Math.random()*360);
+const $=id=>document.getElementById(id);
+let tinta=0;
 const P=[[292,449],[441,466],[591,476],[716,483],[804,481],[857,447],[859,383],[817,334],[754,322],[702,360],[650,397],[581,410],[494,401],[391,381],[331,353],[308,303],[310,254],[354,229],[410,235],[485,279],[553,312],[610,318],[644,292],[632,260],[567,223],[466,154],[360,86],[292,74],[235,95],[204,135],[201,185],[226,248],[235,309],[206,350],[160,348],[131,313],[134,248],[116,206],[79,202],[51,229],[47,298],[61,363],[101,415],[178,436]];
 const T=[];
 P.forEach((p,i)=>{const n=P.length,a=P[(i+n-1)%n],b=P[(i+1)%n],d=P[(i+2)%n];
@@ -75,31 +76,54 @@ function guida(dt){
   if(meta&&q<.1){const ora=performance.now(),t=(ora-inizioGiro)/1000;me.giri++;meta=false;inizioGiro=ora;if(!best||t<best)best=t}
  }
 }
-const g=$('c').getContext('2d');g.imageSmoothingEnabled=false;
-function linea(w,col,tratto){g.beginPath();T.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.lineWidth=w;g.strokeStyle=col;g.setLineDash(tratto||[]);g.stroke();g.setLineDash([])}
-function auto(o,h,testo){g.save();g.translate(o.x,o.y);g.fillStyle='#fff';g.font='9px "Press Start 2P",monospace';g.textAlign='center';g.fillText(testo,0,-17);
-g.fillStyle='#0007';g.fillRect(-12,-3,28,16);g.rotate(o.a);g.scale(.7,.7);
-g.fillStyle='#000';for(const x of[-13,6])for(const y of[-11,5])g.fillRect(x,y,8,6);
-g.fillStyle='hsl('+h+',100%,50%)';g.fillRect(-10,-6,14,12);g.fillRect(4,-3,11,6);g.fillRect(13,-8,4,16);g.fillRect(-15,-8,4,16);
-g.fillStyle='#fff';g.fillRect(-5,-2,6,4);g.restore()}
-function albero(x,y){g.fillStyle='#0006';g.fillRect(x-4,y+8,22,6);g.fillStyle='#5a3a1a';g.fillRect(x-2,y,4,12);
-for(const [dx,dy,c] of[[-10,-8,'#0d5c1e'],[0,-14,'#167a2a'],[2,-4,'#0d5c1e'],[-4,-8,'#3fbf45']]){g.fillStyle=c;g.fillRect(x+dx,y+dy,10,10)}}
+const g=$('c').getContext('2d');
+const COL=['#e32636','#1e6fe8','#ffd500','#22b14c','#ff7f11','#a24bd6','#f4f4f4','#17c3d6'];
+const col=h=>COL[h%COL.length]||COL[0];
+let k=g,seme=7;const caso=()=>(seme=(seme*16807)%2147483647)/2147483647;
+const rett=(x,y,w,h,c)=>{k.fillStyle=c;k.fillRect(x,y,w,h)};
+const tondo=(x,y,r,c)=>{k.fillStyle=c;k.beginPath();k.arc(x,y,r,0,7);k.fill()};
+function linea(w,c,tratto){k.beginPath();T.forEach((p,i)=>i?k.lineTo(p[0],p[1]):k.moveTo(p[0],p[1]));k.closePath();k.lineJoin=k.lineCap='round';k.lineWidth=w;k.strokeStyle=c;k.setLineDash(tratto||[]);k.stroke();k.setLineDash([])}
+const lontano=(x,y,m)=>T.every(p=>Math.hypot(p[0]-x,p[1]-y)>m);
+const fondo=document.createElement('canvas');fondo.width=900;fondo.height=560;
+(function(){k=fondo.getContext('2d');
+ rett(0,0,900,560,'#2e8b3d');
+ for(let x=0;x<900;x+=60)rett(x,0,30,560,'#ffffff0b');
+ for(let i=0;i<5000;i++)rett(caso()*900,caso()*560,2,3,['#247533','#3da34d','#4fae55'][i%3]);
+ linea(82,'#0003');linea(70,'#c9b98f');linea(66,'#f2f2f2');linea(58,'#fff');linea(58,'#d7263d',[10,20]);k.lineDashOffset=10;linea(58,'#138a43',[10,20]);k.lineDashOffset=0;
+ linea(50,'#54565c');linea(30,'#0000001c');linea(12,'#00000018');
+ for(let i=0;i<T.length;i+=1)for(let j=0;j<5;j++)rett(T[i][0]+(caso()-.5)*44,T[i][1]+(caso()-.5)*44,1.5,1.5,j%2?'#ffffff1c':'#00000030');
+ k.save();k.translate(T[0][0],T[0][1]);k.rotate(Math.atan2(T[1][1]-T[0][1],T[1][0]-T[0][0]));
+ for(let i=0;i<10;i++)for(let j=0;j<3;j++)rett(j*5-7,-25+i*5,5,5,(i+j)%2?'#111':'#fff');k.restore();
+ rett(628,52,236,76,'#0004');rett(620,44,236,76,'#8d939c');
+ for(let r=0;r<5;r++){rett(624,50+r*13,228,10,'#5d636d');for(let x=628;x<848;x+=9){tondo(x,54+r*13,3.5,COL[(caso()*8)|0]);tondo(x,51+r*13,2,'#f1c9a5')}}
+ rett(620,40,236,8,'#d7263d');
+ rett(30,52,150,66,'#0004');rett(22,44,150,66,'#b9bec6');rett(22,44,150,22,'#a3303a');
+ for(let x=30;x<165;x+=27){rett(x,76,20,28,'#2b3038');rett(x+4,88,12,12,COL[(x/27|0)%8])}
+ k.fillStyle='#fff';k.font='bold 13px system-ui';k.textAlign='center';k.fillText('BOX',97,60);
+ for(let i=0,n=0;i<900&&n<55;i++){const x=20+caso()*860,y=40+caso()*490;
+  if(!lontano(x,y,52)||(x>600&&y<145)||(x<195&&y<135))continue;n++;const r=9+caso()*6;
+  tondo(x+7,y+8,r,'#0004');tondo(x,y,r,'#14562a');tondo(x-r*.4,y-r*.2,r*.65,'#1f7a35');tondo(x+r*.3,y-r*.4,r*.6,'#278c3d');tondo(x-r*.2,y-r*.5,r*.3,'#58b85a')}
+ for(const [x,y] of[[850,500],[40,500],[225,48],[560,70],[870,240],[40,470]])if(lontano(x,y,46))for(const [a,b] of[[0,0],[13,2],[6,12]]){tondo(x+a,y+b,7,'#151515');tondo(x+a,y+b,3,'#777')}
+ k=g})();
+function auto(o,h,testo){g.save();g.translate(o.x,o.y);g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=3;g.font='bold 11px system-ui';g.textAlign='center';g.strokeText(testo,0,-17);g.fillText(testo,0,-17);
+g.rotate(o.a);g.scale(.75,.75);
+rett(-13,-6,32,19,'#0005');
+for(const x of[-14,6])for(const y of[-13,6]){rett(x,y,10,7,'#111');rett(x+2,y+2,6,2,'#555')}
+rett(-8,-7,2,14,'#333');rett(9,-7,2,14,'#333');
+const c=col(h);rett(-17,-10,6,20,c);rett(-17,-10,2,20,'#0006');rett(14,-10,5,20,c);
+k.fillStyle=c;k.beginPath();k.moveTo(-12,-5);k.lineTo(-5,-8);k.lineTo(4,-7);k.lineTo(19,-2.5);k.lineTo(19,2.5);k.lineTo(4,7);k.lineTo(-5,8);k.lineTo(-12,5);k.fill();
+rett(-11,-1.5,28,3,'#fff9');rett(-5,-4,9,8,'#161a20');tondo(-1,0,3.2,'#fff');rett(0,-2,2,4,'#3ad');
+g.restore()}
 function disegna(){
- g.setTransform(.5,0,0,.5,0,0);
- g.fillStyle='#168a3c';g.fillRect(0,0,900,560);
- for(let x=2;x<900;x+=62){g.fillStyle='#bbb';g.fillRect(x,28,54,22);for(let i=0;i<24;i++){g.fillStyle=['#e33','#fd0','#36f','#fff'][(i*7+x)%4];g.fillRect(x+3+(i%8)*6,31+(i/8|0)*6,4,4)}}
- for(const [x,y] of[[30,60],[60,150],[870,80],[865,190],[330,200],[380,230],[230,300],[200,380],[330,390],[680,380],[850,300],[30,500],[870,515],[600,180]])albero(x,y);
- linea(70,'#000');linea(66,'#e8e8f0');linea(58,'#fff');linea(58,'#d7263d',[10,20]);g.lineDashOffset=10;linea(58,'#1a9c4a',[10,20]);g.lineDashOffset=0;linea(50,'#55555e');
- g.save();g.translate(T[0][0],T[0][1]);g.rotate(Math.atan2(T[1][1]-T[0][1],T[1][0]-T[0][0]));
- g.fillStyle='#ffd800';for(let j=-25;j<25;j+=8)g.fillRect(-7,j,14,4);g.restore();
+ g.setTransform(1,0,0,1,0,0);g.drawImage(fondo,0,0);
  for(const o of visti.values())auto(o,o.h,o.n);
  auto(me,tinta,nome());
- g.fillStyle='#000';g.fillRect(0,0,900,26);g.font='12px "Press Start 2P",monospace';g.textAlign='left';
- [{n:nome(),h:tinta,giri:me.giri},...visti.values()].slice(0,4).forEach((o,i)=>{g.fillStyle='hsl('+o.h+',100%,60%)';g.fillText(o.n.slice(0,9)+' G'+o.giri,8+i*225,19)});
+ rett(0,0,900,28,'#000c');g.font='bold 15px system-ui';g.textAlign='left';
+ [{n:nome(),h:tinta,giri:me.giri},...visti.values()].forEach((o,i)=>{if(i<8){const x=8+i*112;rett(x,8,12,12,col(o.h));g.fillStyle='#fff';g.fillText(o.n.slice(0,7)+' '+o.giri,x+17,19)}});
  const ora=performance.now(),att=parte-ora;
- g.fillStyle='#000';g.fillRect(0,536,900,24);g.fillStyle='#ffd800';
- g.fillText('TEMPO '+Math.max(0,(ora-inizioGiro)/1000).toFixed(2)+'   RECORD '+(best?best.toFixed(2):'--'),12,554);
- if(att>0){g.font='70px "Press Start 2P",monospace';g.textAlign='center';g.fillText(Math.ceil(att/1000),450,230)}
+ rett(0,534,900,26,'#000c');g.fillStyle='#ffd800';
+ g.fillText('TEMPO '+Math.max(0,(ora-inizioGiro)/1000).toFixed(2)+'    RECORD '+(best?best.toFixed(2):'--')+'    GIRI '+me.giri,12,552);
+ if(att>0){g.font='bold 100px system-ui';g.textAlign='center';g.fillText(Math.ceil(att/1000),450,240)}
 }
 function numero(v){return Number.isFinite(v)?v:0}
 function leggi(dt){
@@ -125,18 +149,19 @@ function ciclo(ora){const dt=Math.min(.05,Math.max(0,(ora-prima)/1000));prima=or
 requestAnimationFrame(ciclo);
 setInterval(classifica,300);
 const mio=()=>({x:Math.round(me.x),y:Math.round(me.y),a:+me.a.toFixed(2),n:nome(),h:tinta,giri:me.giri,best:+best.toFixed(2),g:gara});
-const stanza=location.hash.slice(1),conn=new Set(),stati=new Map();
+const stanza=location.hash.slice(1),conn=new Set(),stati=new Map(),colori=new Map();
+function libero(){let i=1;const usati=[...colori.values()];while(usati.includes(i))i++;return i}
 let collegato=false,problema='';
 if(!window.Peer)problema='Online non disponibile: corri da solo';else{
 const peer=new Peer();
 peer.on('error',()=>{problema='Collegamento non riuscito: ricarica, o chiedi un nuovo link'});
 peer.on('open',id=>{
  if(!stanza){collegato=true;$('link').value=location.href.split('#')[0]+'#'+id;
-  peer.on('connection',c=>{conn.add(c);c.on('data',d=>{if(d)stati.set(c.peer,d)});c.on('close',()=>{conn.delete(c);stati.delete(c.peer)})});
+  peer.on('connection',c=>{conn.add(c);colori.set(c.peer,libero());c.on('data',d=>{if(d)stati.set(c.peer,{...d,h:colori.get(c.peer)})});c.on('close',()=>{conn.delete(c);stati.delete(c.peer);colori.delete(c.peer)})});
   setInterval(()=>{altri=[...stati].map(([p,d])=>({peer:p,presence:d}));const tutti=[[id,mio()],...stati];for(const c of conn)if(c.open)c.send(tutti)},50)}
  else{$('link').value=location.href;const c=peer.connect(stanza);
   c.on('open',()=>{collegato=true;setInterval(()=>{if(c.open)c.send(mio())},50)});
-  c.on('data',l=>{altri=l.filter(v=>v[0]!==id).map(([p,d])=>({peer:p,presence:d}))});
+  c.on('data',l=>{const io=l.find(v=>v[0]===id);if(io)tinta=io[1].h;altri=l.filter(v=>v[0]!==id).map(([p,d])=>({peer:p,presence:d}))});
   c.on('close',()=>{collegato=false;altri=[];problema='Chi ha creato la stanza è uscito'})}
 });}
 $('copia').onclick=()=>{$('link').select();navigator.clipboard?.writeText($('link').value)};
