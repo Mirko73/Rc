@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gara di macchinine RC</title>
+<meta name="claude:search" content="Gioco di corse in stile arcade con macchinine radiocomandate. Si guida con la tastiera e chi ha la pagina aperta corre insieme sulla stessa pista, contando giri e tempi.">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8edf0;--ink:#17232b;--btn:#d7263d;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14202a;--ink:#e8edf0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#14202a;--ink:#e8edf0;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:12px}
+h1{font:italic 800 26px system-ui,sans-serif;margin:0 0 8px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+input,button{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #8895}
+button{background:var(--btn);color:#fff;border:0;cursor:pointer}
+canvas{width:100%;display:block;border-radius:10px}
+ol{padding-left:22px}
+canvas:fullscreen{object-fit:contain;background:#000;border-radius:0;width:100%;height:100%}
+</style>
+</head>
+<body>
+<main>
+<h1>Gara di macchinine RC</h1>
+<div class="bar"><input id="nome" maxlength="12" placeholder="Il tuo nome"><button id="via">Nuova gara</button><button id="pieno">Schermo intero</button><span id="stato">Collegamento in corso…</span></div>
+<canvas id="c" width="450" height="280" style="image-rendering:pixelated"></canvas>
+<div class="bar" style="margin-top:8px"><input id="link" readonly placeholder="Link della stanza" style="flex:1"><button id="copia">Copia link</button></div>
+<p>Guida con le frecce o con W A S D. Se strisci contro i muri rallenti. Premi F per lo schermo intero, Esc per uscire.</p>
+<ol id="classifica"></ol>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),tinta=Math.floor(Math.random()*360);
+const P=[[292,449],[441,466],[591,476],[716,483],[804,481],[857,447],[859,383],[817,334],[754,322],[702,360],[650,397],[581,410],[494,401],[391,381],[331,353],[308,303],[310,254],[354,229],[410,235],[485,279],[553,312],[610,318],[644,292],[632,260],[567,223],[466,154],[360,86],[292,74],[235,95],[204,135],[201,185],[226,248],[235,309],[206,350],[160,348],[131,313],[134,248],[116,206],[79,202],[51,229],[47,298],[61,363],[101,415],[178,436]];
+const T=[];
+P.forEach((p,i)=>{const n=P.length,a=P[(i+n-1)%n],b=P[(i+1)%n],d=P[(i+2)%n];
+for(let t=0;t<1;t+=.1)T.push([0,1].map(k=>.5*(2*p[k]+(b[k]-a[k])*t+(2*a[k]-5*p[k]+4*b[k]-d[k])*t*t+(3*p[k]-a[k]-3*b[k]+d[k])*t*t*t)))});
+let me,gara=0,parte=0,meta=false,best=0,inizioGiro=0,altri=[];
+const visti=new Map(),tasti={};
+function azzera(attesa){const [x,y]=T[2];me={x:x,y:y+(Math.random()*20-10),a:Math.atan2(T[3][1]-y,T[3][0]-x),v:0,giri:0};
+meta=false;best=0;parte=performance.now()+attesa;inizioGiro=parte}
+azzera(0);
+addEventListener('keydown',e=>{if(e.target.id==='nome')return;tasti[e.code]=1;if(e.code.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>tasti[e.code]=0);
+addEventListener('blur',()=>{for(const k in tasti)tasti[k]=0});
+function schermo(){if(document.fullscreenElement)document.exitFullscreen();else $('c').requestFullscreen?.();$('pieno').blur()}
+$('pieno').onclick=schermo;
+addEventListener('keydown',e=>{if(e.code==='KeyF'&&e.target.id!=='nome')schermo()});
+$('via').onclick=()=>{gara++;azzera(3000);$('via').blur()};
+try{$('nome').value=localStorage.getItem('nome')||''}catch(e){}
+$('nome').oninput=()=>{try{localStorage.setItem('nome',$('nome').value)}catch(e){}};
+const nome=()=>$('nome').value.trim()||'Pilota';
+function guida(dt){
+ if(performance.now()<parte)return;
+ const su=tasti.ArrowUp||tasti.KeyW,giu=tasti.ArrowDown||tasti.KeyS,
+ sterzo=(tasti.ArrowRight||tasti.KeyD?1:0)-(tasti.ArrowLeft||tasti.KeyA?1:0);
+ let vicino=0,dist=1e9;
+ T.forEach((p,i)=>{const d=Math.hypot(p[0]-me.x,p[1]-me.y);if(d<dist){dist=d;vicino=i}});
+ me.v+=((su?260:0)-(giu?200:0))*dt;
+ me.v*=Math.pow(.45,dt);
+ me.v=Math.max(-60,Math.min(me.v,240));
+ me.a+=sterzo*3.6*dt*Math.max(-1,Math.min(1,me.v/70));
+ me.x+=Math.cos(me.a)*me.v*dt;me.y+=Math.sin(me.a)*me.v*dt;
+ let mx=0,my=0,md=1e9;
+ T.forEach((p,i)=>{const q=T[(i+1)%T.length],dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((me.x-p[0])*dx+(me.y-p[1])*dy)/(dx*dx+dy*dy||1))),x=p[0]+dx*t,y=p[1]+dy*t,d=Math.hypot(me.x-x,me.y-y);if(d<md){md=d;mx=x;my=y}});
+ if(md>21){me.x=mx+(me.x-mx)/md*21;me.y=my+(me.y-my)/md*21;me.v*=Math.pow(.2,dt)}
+ for(const o of visti.values()){const dx=me.x-o.x,dy=me.y-o.y,d=Math.hypot(dx,dy);
+  if(d>0&&d<14){me.x+=dx/d*(14-d)*.5;me.y+=dy/d*(14-d)*.5;me.v*=.96}}
+ me.x=Math.max(8,Math.min(892,me.x));me.y=Math.max(8,Math.min(552,me.y));
+ const q=vicino/T.length;
+ if(dist<50){
+  if(q>.4&&q<.6)meta=true;
+  if(meta&&q<.1){const ora=performance.now(),t=(ora-inizioGiro)/1000;me.giri++;meta=false;inizioGiro=ora;if(!best||t<best)best=t}
+ }
+}
+const g=$('c').getContext('2d');g.imageSmoothingEnabled=false;
+function linea(w,col,tratto){g.beginPath();T.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.lineWidth=w;g.strokeStyle=col;g.setLineDash(tratto||[]);g.stroke();g.setLineDash([])}
+function auto(o,h,testo){g.save();g.translate(o.x,o.y);g.fillStyle='#fff';g.font='9px "Press Start 2P",monospace';g.textAlign='center';g.fillText(testo,0,-17);
+g.fillStyle='#0007';g.fillRect(-12,-3,28,16);g.rotate(o.a);g.scale(.7,.7);
+g.fillStyle='#000';for(const x of[-13,6])for(const y of[-11,5])g.fillRect(x,y,8,6);
+g.fillStyle='hsl('+h+',100%,50%)';g.fillRect(-10,-6,14,12);g.fillRect(4,-3,11,6);g.fillRect(13,-8,4,16);g.fillRect(-15,-8,4,16);
+g.fillStyle='#fff';g.fillRect(-5,-2,6,4);g.restore()}
+function albero(x,y){g.fillStyle='#0006';g.fillRect(x-4,y+8,22,6);g.fillStyle='#5a3a1a';g.fillRect(x-2,y,4,12);
+for(const [dx,dy,c] of[[-10,-8,'#0d5c1e'],[0,-14,'#167a2a'],[2,-4,'#0d5c1e'],[-4,-8,'#3fbf45']]){g.fillStyle=c;g.fillRect(x+dx,y+dy,10,10)}}
+function disegna(){
+ g.setTransform(.5,0,0,.5,0,0);
+ g.fillStyle='#168a3c';g.fillRect(0,0,900,560);
+ for(let x=2;x<900;x+=62){g.fillStyle='#bbb';g.fillRect(x,28,54,22);for(let i=0;i<24;i++){g.fillStyle=['#e33','#fd0','#36f','#fff'][(i*7+x)%4];g.fillRect(x+3+(i%8)*6,31+(i/8|0)*6,4,4)}}
+ for(const [x,y] of[[30,60],[60,150],[870,80],[865,190],[330,200],[380,230],[230,300],[200,380],[330,390],[680,380],[850,300],[30,500],[870,515],[600,180]])albero(x,y);
+ linea(70,'#000');linea(66,'#e8e8f0');linea(58,'#fff');linea(58,'#d7263d',[10,20]);g.lineDashOffset=10;linea(58,'#1a9c4a',[10,20]);g.lineDashOffset=0;linea(50,'#55555e');
+ g.save();g.translate(T[0][0],T[0][1]);g.rotate(Math.atan2(T[1][1]-T[0][1],T[1][0]-T[0][0]));
+ g.fillStyle='#ffd800';for(let j=-25;j<25;j+=8)g.fillRect(-7,j,14,4);g.restore();
+ for(const o of visti.values())auto(o,o.h,o.n);
+ auto(me,tinta,nome());
+ g.fillStyle='#000';g.fillRect(0,0,900,26);g.font='12px "Press Start 2P",monospace';g.textAlign='left';
+ [{n:nome(),h:tinta,giri:me.giri},...visti.values()].slice(0,4).forEach((o,i)=>{g.fillStyle='hsl('+o.h+',100%,60%)';g.fillText(o.n.slice(0,9)+' G'+o.giri,8+i*225,19)});
+ const ora=performance.now(),att=parte-ora;
+ g.fillStyle='#000';g.fillRect(0,536,900,24);g.fillStyle='#ffd800';
+ g.fillText('TEMPO '+Math.max(0,(ora-inizioGiro)/1000).toFixed(2)+'   RECORD '+(best?best.toFixed(2):'--'),12,554);
+ if(att>0){g.font='70px "Press Start 2P",monospace';g.textAlign='center';g.fillText(Math.ceil(att/1000),450,230)}
+}
+function numero(v){return Number.isFinite(v)?v:0}
+function leggi(dt){
+ const presenti=new Set();
+ for(const p of altri){
+  if(p.sameTab)continue;const s=p.presence;
+  if(!Number.isFinite(s.x)||!Number.isFinite(s.y))continue;
+  presenti.add(p.peer);
+  let o=visti.get(p.peer);if(!o){o={x:s.x,y:s.y};visti.set(p.peer,o)}
+  const k=Math.min(1,dt*12);o.x+=(s.x-o.x)*k;o.y+=(s.y-o.y)*k;
+  o.a=numero(s.a);o.n=String(s.n||'Pilota').slice(0,12);o.h=numero(s.h);o.giri=numero(s.giri);o.best=numero(s.best);
+  if(numero(s.g)>gara){gara=s.g;azzera(3000)}
+ }
+ for(const k of visti.keys())if(!presenti.has(k))visti.delete(k);
+}
+function classifica(){
+ const l=[{n:nome()+' (tu)',giri:me.giri,best:best},...visti.values()].sort((a,b)=>b.giri-a.giri||(a.best||1e9)-(b.best||1e9));
+ $('classifica').replaceChildren(...l.map(o=>{const li=document.createElement('li');li.textContent=o.n+': '+o.giri+' giri'+(o.best?', giro migliore '+o.best.toFixed(2)+' s':'');return li}));
+ $('stato').textContent=problema||(collegato?'Piloti in pista: '+(visti.size+1):'Collegamento in corso…');
+}
+let prima=performance.now();
+function ciclo(ora){const dt=Math.min(.05,Math.max(0,(ora-prima)/1000));prima=ora;leggi(dt);guida(dt);disegna();requestAnimationFrame(ciclo)}
+requestAnimationFrame(ciclo);
+setInterval(classifica,300);
+const mio=()=>({x:Math.round(me.x),y:Math.round(me.y),a:+me.a.toFixed(2),n:nome(),h:tinta,giri:me.giri,best:+best.toFixed(2),g:gara});
+const stanza=location.hash.slice(1),conn=new Set(),stati=new Map();
+let collegato=false,problema='';
+if(!window.Peer)problema='Online non disponibile: corri da solo';else{
+const peer=new Peer();
+peer.on('error',()=>{problema='Collegamento non riuscito: ricarica, o chiedi un nuovo link'});
+peer.on('open',id=>{
+ if(!stanza){collegato=true;$('link').value=location.href.split('#')[0]+'#'+id;
+  peer.on('connection',c=>{conn.add(c);c.on('data',d=>{if(d)stati.set(c.peer,d)});c.on('close',()=>{conn.delete(c);stati.delete(c.peer)})});
+  setInterval(()=>{altri=[...stati].map(([p,d])=>({peer:p,presence:d}));const tutti=[[id,mio()],...stati];for(const c of conn)if(c.open)c.send(tutti)},50)}
+ else{$('link').value=location.href;const c=peer.connect(stanza);
+  c.on('open',()=>{collegato=true;setInterval(()=>{if(c.open)c.send(mio())},50)});
+  c.on('data',l=>{altri=l.filter(v=>v[0]!==id).map(([p,d])=>({peer:p,presence:d}))});
+  c.on('close',()=>{collegato=false;altri=[];problema='Chi ha creato la stanza è uscito'})}
+});}
+$('copia').onclick=()=>{$('link').select();navigator.clipboard?.writeText($('link').value)};
+</script>
+</body>
+</html>
