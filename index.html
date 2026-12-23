@@ -24,10 +24,11 @@ canvas:fullscreen{object-fit:contain;background:#000;border-radius:0;width:100%;
 <body>
 <main>
 <h1>Gara di macchinine RC</h1>
-<div class="bar"><input id="nome" maxlength="12" placeholder="Il tuo nome"><button id="via">Qualifiche</button><button id="gp">Gara</button><button id="pieno">Schermo intero</button><span id="stato">Collegamento in corso…</span></div>
+<div class="bar"><input id="nome" maxlength="12" placeholder="Il tuo nome"><button id="via">Qualifiche</button><button id="gp">Gara</button><button id="cfg">Comandi</button><button id="pieno">Schermo intero</button><span id="stato">Collegamento in corso…</span></div>
+<div id="pannello" class="bar" hidden></div>
 <canvas id="c" width="900" height="560"></canvas>
 <div class="bar" style="margin-top:8px"><input id="link" readonly placeholder="Link della stanza" style="flex:1"><button id="copia">Copia link</button></div>
-<p>Guida con le frecce o con W A S D. Se strisci contro i muri rallenti. Premi F per lo schermo intero, Esc per uscire.</p>
+<p>Guida con frecce, W A S D o controller: con Comandi li personalizzi. Se strisci contro i muri rallenti. Premi F per lo schermo intero, Esc per uscire.</p>
 <ol id="classifica"></ol>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
@@ -50,7 +51,7 @@ function avvia(t,o,passato){tipo=t;ordine=o;const attesa=t==='r'?10000:3000;azze
   me.x=x-Math.sin(a)*lato;me.y=y+Math.cos(a)*lato;me.a=a}}
 const finita=()=>tipo==='r'&&performance.now()>parte+DURATA;
 const tutti=()=>[{n:nome(),h:tinta,giri:me.giri,qual:qual,tl:tl,io:1},...visti.values()].sort((a,b)=>tipo==='r'?b.giri-a.giri||a.tl-b.tl:(a.qual||1e9)-(b.qual||1e9));
-addEventListener('keydown',e=>{if(e.target.id==='nome')return;tasti[e.code]=1;if(e.code.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keydown',e=>{if(e.target.id==='nome')return;tasti[e.code]=1;if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()});
 addEventListener('keyup',e=>tasti[e.code]=0);
 addEventListener('blur',()=>{for(const k in tasti)tasti[k]=0});
 function schermo(){if(document.fullscreenElement)document.exitFullscreen();else $('c').requestFullscreen?.();$('pieno').blur()}
@@ -61,13 +62,49 @@ $('gp').onclick=()=>{gara++;const o=[{id:mioId,q:qual},...[...visti].map(([id,v]
 try{$('nome').value=localStorage.getItem('nome')||''}catch(e){}
 $('nome').oninput=()=>{try{localStorage.setItem('nome',$('nome').value)}catch(e){}};
 const nome=()=>$('nome').value.trim()||'Pilota';
+const AZ=[['su','Accelera'],['giu','Frena'],['sx','Sinistra'],['dx','Destra']];
+const BASE={k:{su:['ArrowUp','KeyW'],giu:['ArrowDown','KeyS'],sx:['ArrowLeft','KeyA'],dx:['ArrowRight','KeyD']},
+p:{su:[{b:7},{b:0}],giu:[{b:6},{b:1}],sx:[{a:0,r:0,d:-1},{b:14}],dx:[{a:0,r:0,d:1},{b:15}]}};
+let com=JSON.parse(JSON.stringify(BASE)),attesaCom=null;
+try{const x=JSON.parse(localStorage.getItem('comandi'));if(x&&x.k&&x.p)com=x}catch(e){}
+const salva=()=>{try{localStorage.setItem('comandi',JSON.stringify(com))}catch(e){}};
+const pads=()=>[...(navigator.getGamepads?.()||[])].filter(Boolean);
+function leva(p,m){if(m.b!==undefined)return p.buttons[m.b]?.value||0;
+ const v=((p.axes[m.a]??m.r)-m.r)*m.d/Math.max(.3,1-m.r*m.d);return v<.12?0:Math.min(1,v)}
+function valore(az){let v=com.k[az].some(c=>tasti[c])?1:0;for(const p of pads())for(const m of com.p[az])v=Math.max(v,leva(p,m));return v}
+const testo=c=>c.replace('Key','').replace('Digit','').replace('ArrowUp','↑').replace('ArrowDown','↓').replace('ArrowLeft','←').replace('ArrowRight','→');
+const testoPad=m=>m.b!==undefined?'pulsante '+m.b:'asse '+m.a+(m.d>0?' +':' −');
+function pannello(){
+ const el=(t,x,f)=>{const n=document.createElement(t);n.textContent=x;if(f)n.onclick=()=>{n.blur();f()};return n};
+ const righe=[];
+ for(const [az,n] of AZ){const r=el('div','');r.style.width='100%';
+  const att=t=>attesaCom&&attesaCom.az===az&&attesaCom.t===t;
+  r.append(el('b',n+': '),el('button',att('k')?'Premi un tasto…':'Tasto '+com.k[az].map(testo).join(' / '),()=>{attesaCom={az,t:'k'};pannello()}),' ',
+  el('button',att('p')?'Muovi la leva o premi…':'Controller '+com.p[az].map(testoPad).join(' / '),()=>{attesaCom={az,t:'p',base:pads().map(p=>({i:p.index,a:[...p.axes],b:p.buttons.map(b=>b.value)}))};pannello()}));righe.push(r)}
+ righe.push(el('button','Ripristina',()=>{com=JSON.parse(JSON.stringify(BASE));attesaCom=null;salva();pannello()}),
+  el('span',pads().length?'Controller rilevato':'Nessun controller: collegalo e premi un suo pulsante'));
+ $('pannello').replaceChildren(...righe)}
+$('cfg').onclick=()=>{$('pannello').hidden=!$('pannello').hidden;attesaCom=null;pannello();$('cfg').blur()};
+addEventListener('gamepadconnected',pannello);addEventListener('gamepaddisconnected',pannello);
+addEventListener('keydown',e=>{if(!attesaCom)return;
+ if(e.code==='Escape'){attesaCom=null;pannello();return}
+ if(attesaCom.t!=='k'||e.code==='KeyF')return;e.preventDefault();
+ for(const [az] of AZ)com.k[az]=com.k[az].filter(c=>c!==e.code);
+ com.k[attesaCom.az]=[e.code];attesaCom=null;salva();pannello()});
+function ascolta(){if(!attesaCom||attesaCom.t!=='p')return;
+ for(const p of pads()){let base=attesaCom.base.find(x=>x.i===p.index);
+  if(!base){attesaCom.base.push({i:p.index,a:[...p.axes],b:p.buttons.map(b=>b.value)});continue}
+  let m=null;p.buttons.forEach((b,i)=>{if(!m&&b.value>.5&&base.b[i]<=.5)m={b:i}});
+  p.axes.forEach((v,i)=>{if(!m&&Math.abs(v-base.a[i])>.5)m={a:i,r:Math.abs(base.a[i])>.7?Math.sign(base.a[i]):0,d:Math.sign(v-base.a[i])}});
+  if(m){com.p[attesaCom.az]=[m];attesaCom=null;salva();pannello();return}}}
 function guida(dt){
- if(performance.now()<parte||finita())return;
- const su=tasti.ArrowUp||tasti.KeyW,giu=tasti.ArrowDown||tasti.KeyS,
- sterzo=(tasti.ArrowRight||tasti.KeyD?1:0)-(tasti.ArrowLeft||tasti.KeyA?1:0);
+ ascolta();
+ if(attesaCom||performance.now()<parte||finita())return;
+ const su=valore('su'),giu=valore('giu'),
+ sterzo=valore('dx')-valore('sx');
  let vicino=0,dist=1e9;
  T.forEach((p,i)=>{const d=Math.hypot(p[0]-me.x,p[1]-me.y);if(d<dist){dist=d;vicino=i}});
- me.v+=((su?343:0)-(giu?240:0))*dt;
+ me.v+=(su*343-giu*240)*dt;
  me.v*=Math.pow(.45,dt);
  me.v=Math.max(-72,Math.min(me.v,317));
  me.a+=sterzo*6.2*dt*Math.max(-1,Math.min(1,me.v/70));
