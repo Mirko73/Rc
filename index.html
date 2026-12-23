@@ -59,10 +59,10 @@ function guida(dt){
  sterzo=(tasti.ArrowRight||tasti.KeyD?1:0)-(tasti.ArrowLeft||tasti.KeyA?1:0);
  let vicino=0,dist=1e9;
  T.forEach((p,i)=>{const d=Math.hypot(p[0]-me.x,p[1]-me.y);if(d<dist){dist=d;vicino=i}});
- me.v+=((su?312:0)-(giu?240:0))*dt;
+ me.v+=((su?343:0)-(giu?240:0))*dt;
  me.v*=Math.pow(.45,dt);
- me.v=Math.max(-72,Math.min(me.v,288));
- me.a+=sterzo*4.68*dt*Math.max(-1,Math.min(1,me.v/70));
+ me.v=Math.max(-72,Math.min(me.v,317));
+ me.a+=sterzo*5.4*dt*Math.max(-1,Math.min(1,me.v/70));
  me.x+=Math.cos(me.a)*me.v*dt;me.y+=Math.sin(me.a)*me.v*dt;
  let mx=0,my=0,md=1e9;
  T.forEach((p,i)=>{const q=T[(i+1)%T.length],dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((me.x-p[0])*dx+(me.y-p[1])*dy)/(dx*dx+dy*dy||1))),x=p[0]+dx*t,y=p[1]+dy*t,d=Math.hypot(me.x-x,me.y-y);if(d<md){md=d;mx=x;my=y}});
